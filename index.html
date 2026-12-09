@@ -125,6 +125,9 @@ summary{font-size:.75rem;font-weight:800;letter-spacing:.06em}
 <h2>Patient</h2>
 <label for="wt">Weight (use ideal or lean weight if your protocol does)</label>
 <div class="wt"><input id="wt" type="number" inputmode="decimal" min="0" step="0.1" placeholder="e.g. 70"><select id="unit" aria-label="Weight unit"><option>kg</option><option>lb</option></select></div>
+<label for="age" style="margin-top:10px">Age (years)</label>
+<input id="age" type="number" inputmode="decimal" min="0" step="0.1" placeholder="Adult assumed">
+<div id="agemsg"></div>
 </section>
 
 <section>
@@ -147,7 +150,7 @@ summary{font-size:.75rem;font-weight:800;letter-spacing:.06em}
 <details><summary>View or edit limits</summary><table id="lim"></table></details>
 </section>
 
-<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is fixed-dose, not weight-based, so it is tracked separately. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
+<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is a fixed 266 mg maximum in adults and 4 mg/kg (max 266 mg) in children, so it is tracked separately. With no age entered, adult dosing is assumed. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
 </main>
 
 <script>
@@ -161,7 +164,7 @@ mep:{n:'Mepivacaine',mk:4.5,cap:300},
 mepE:{n:'Mepivacaine + epi',mk:7,cap:500},
 chl:{n:'Chloroprocaine',mk:11,cap:800},
 chlE:{n:'Chloroprocaine + epi',mk:14,cap:1000},
-lip:{n:'Liposomal bupivacaine (Exparel)',mk:0,cap:266}
+lip:{n:'Liposomal bupivacaine (Exparel)',mk:4,cap:266}
 };
 var O=[];
 function opt(g,pcts,e){pcts.forEach(function(p){O.push({g:g,p:p,l:G[g].n.replace(' + epi','')+' '+p+'%'+(e?' + Epi '+e:'')})})}
@@ -171,7 +174,18 @@ opt('rop',[0.2,0.5,0.75]);opt('mep',[1,1.5,2]);opt('mepE',[1,1.5,2],'1:200k');
 opt('chl',[2,3]);opt('chlE',[2,3],'1:200k');opt('lip',[1.33]);
 function $(i){return document.getElementById(i)}
 function kg(){var w=parseFloat($('wt').value);if(!(w>0))return 0;return $('unit').value==='lb'?w/2.2046:w}
-function lim(g){var x=G[g];if(g==='lip')return x.cap;var w=kg();return w?Math.min(w*x.mk,x.cap):0}
+function ageY(){var s=$('age').value;if(s==='')return null;var a=parseFloat(s);if(!(a>=0))return null;return a}
+function isPeds(){var a=ageY();return a!==null&&a<18}
+function lim(g){var x=G[g],w=kg();if(g==='lip'&&!isPeds())return x.cap;return w?Math.min(w*x.mk,x.cap):0}
+function ageMsg(){var a=ageY();
+ if(a===null)return '';
+ if(a<1)return '<p class="msg warn">Under 1 year: standard mg/kg limits may be too high for infants. Edit the limits below if your protocol differs.</p>';
+ if(a<18)return '<p class="msg">Pediatric dosing applied to liposomal bupivacaine (4 mg/kg, max 266 mg).</p>';
+ return ''}
+function expMsg(){var a=ageY();if(a===null||a>=18)return '';
+ if(a<1)return '<p class="msg bad">Exparel is not recommended under 1 year (immature hepatic metabolism, per the UK label).</p>';
+ if(a<6)return '<p class="msg warn">Exparel infiltration is labeled from age 6. Safety is not established under 6.</p>';
+ return '<p class="msg warn">Pediatric labeling covers infiltration only. Nerve blocks are not established under 18.</p>'}
 function mgml(o){return o.p*10}
 function f(n,d){return (Math.round(n*Math.pow(10,d))/Math.pow(10,d)).toString()}
 function optsHtml(){return O.map(function(o,i){return '<option value="'+i+'">'+o.l+'</option>'}).join('')}
@@ -185,7 +199,7 @@ function addRow(){
 }
 function bar(pct){var c=pct>100?'var(--bad)':pct>=80?'var(--warn)':'var(--ok)';return '<div class="bar"><i style="width:'+Math.min(pct,100)+'%;background:'+c+'"></i></div>'}
 function calc(){
-  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false;
+  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false,ped=isPeds(),LL=lim('lip');$('agemsg').innerHTML=ageMsg();
   Array.prototype.forEach.call(rows.children,function(r){
     var o=O[r.querySelector('.a').value],v=parseFloat(r.querySelector('.v').value);
     if(!(v>0))return;any=true;var mg=v*mgml(o);
@@ -199,10 +213,14 @@ function calc(){
     if(!w){h+='<p class="msg warn">Enter weight to see percent of limit.</p>'}
     else{var p=frac*100;h+='<div style="margin-top:8px"><b>'+f(p,0)+'%</b> of weight-based limit used</div>'+bar(p);
       if(p>100)h+='<p class="msg bad">Over the combined limit by '+f(p-100,0)+'%.</p>'}
-    if(lipMg>0){var lp=lipMg/266*100;h+='<div style="margin-top:8px"><b>'+f(lipMg,0)+' mg</b> liposomal bupivacaine ('+f(lp,0)+'% of 266 mg)</div>'+bar(lp);
-      var tot=bupMg+lipMg;h+='<div class="line"><span>Bupivacaine HCl + liposomal total</span><span>'+f(tot,0)+' / 400 mg</span></div>';
-      if(lipMg>266)h+='<p class="msg bad">Liposomal bupivacaine exceeds the 266 mg maximum.</p>';
-      if(tot>400)h+='<p class="msg bad">Total bupivacaine exceeds the 400 mg labeled ceiling for admixtures.</p>';
+    if(lipMg>0){
+      if(ped&&!LL){h+='<p class="msg warn">Enter weight to check liposomal bupivacaine (pediatric dose is weight-based).</p>'}
+      else{var lp=lipMg/LL*100;h+='<div style="margin-top:8px"><b>'+f(lipMg,0)+' mg</b> liposomal bupivacaine ('+f(lp,0)+'% of '+f(LL,0)+' mg)</div>'+bar(lp);
+        if(lipMg>LL)h+='<p class="msg bad">Liposomal bupivacaine exceeds the '+f(LL,0)+' mg maximum'+(ped?' (4 mg/kg pediatric dose)':'')+'.</p>'}
+      var tot=bupMg+lipMg;h+=expMsg();
+      if(ped){h+='<div class="line"><span>Total bupivacaine, all forms</span><span>'+f(tot,0)+' mg</span></div><p class="msg warn">The 400 mg adult ceiling is not applied to children. Check total bupivacaine against weight.</p>'}
+      else{h+='<div class="line"><span>Bupivacaine HCl + liposomal total</span><span>'+f(tot,0)+' / 400 mg</span></div>';
+        if(tot>400)h+='<p class="msg bad">Total bupivacaine exceeds the 400 mg labeled ceiling for admixtures.</p>'}
       if(bupMg>0&&bupMg/lipMg>0.5)h+='<p class="msg warn">Bupivacaine HCl to liposomal ratio is above 1:2 (labeled limit when mixed in one syringe).</p>';
       var other=0;Array.prototype.forEach.call(rows.children,function(r){var o=O[r.querySelector('.a').value];if(parseFloat(r.querySelector('.v').value)>0&&o.g!=='lip'&&o.g.indexOf('bup')!==0)other=1});
       if(other)h+='<p class="msg warn">Non-bupivacaine agents given with liposomal bupivacaine. Check the label’s interaction guidance.</p>';
@@ -211,8 +229,9 @@ function calc(){
   u.innerHTML=h;
   var o=O[$('next').value],R=$('rem');
   if(o.g==='lip'){
-    var left=Math.max(0,266-lipMg);
-    R.innerHTML=out(266,266/mgml(o),left,left/mgml(o),'fixed-dose, not weight-based',(100-lipMg/266*100));
+    if(ped&&!LL){R.innerHTML='<p class="msg warn">Enter patient weight to calculate (pediatric dose is weight-based).</p>'+expMsg()}
+    else{var left=Math.max(0,LL-lipMg);
+    R.innerHTML=out(LL,LL/mgml(o),left,left/mgml(o),ped?(G.lip.mk+' mg/kg pediatric, cap '+G.lip.cap+' mg'):'adult fixed dose, not weight-based',(100-lipMg/LL*100))+expMsg()}
   }else if(!w){R.innerHTML='<p class="msg warn">Enter patient weight to calculate.</p>'}
   else{var L=lim(o.g),fl=Math.max(0,1-frac);
     R.innerHTML=out(L,L/mgml(o),fl*L,fl*L/mgml(o),G[o.g].mk+' mg/kg, cap '+G[o.g].cap+' mg',fl*100)}
@@ -225,14 +244,14 @@ function out(M,V,rm,rv,note,pct){
 function buildLim(){
   var t='<tr><th>Agent</th><th>mg/kg</th><th>Cap (mg)</th></tr>';
   Object.keys(G).forEach(function(k){
-    if(k==='lip')t+='<tr><td>'+G[k].n+'</td><td>fixed</td><td><input data-k="'+k+'" data-f="cap" type="number" value="'+G[k].cap+'"></td></tr>';
+    if(k==='lip')t+='<tr><td>'+G[k].n+' (mg/kg for children only; adults fixed)</td><td><input data-k="lip" data-f="mk" type="number" step="0.1" value="'+G[k].mk+'"></td><td><input data-k="lip" data-f="cap" type="number" value="'+G[k].cap+'"></td></tr>';
     else t+='<tr><td>'+G[k].n+'</td><td><input data-k="'+k+'" data-f="mk" type="number" step="0.1" value="'+G[k].mk+'"></td><td><input data-k="'+k+'" data-f="cap" type="number" value="'+G[k].cap+'"></td></tr>';
   });
   $('lim').innerHTML=t;
 }
 $('lim').oninput=function(e){var i=e.target,v=parseFloat(i.value);if(v>0){G[i.dataset.k][i.dataset.f]=v;calc()}};
 $('next').innerHTML=optsHtml();$('next').value=O.findIndex(function(o){return o.g==='bupE'&&o.p===0.25&&o.l.indexOf('1:200k')>0});
-$('next').onchange=calc;$('wt').oninput=calc;$('unit').onchange=calc;$('add').onclick=addRow;
+$('next').onchange=calc;$('age').oninput=calc;$('wt').oninput=calc;$('unit').onchange=calc;$('add').onclick=addRow;
 buildLim();addRow();
 </script>
 <script>
