@@ -122,6 +122,7 @@ h1::after{content:"";display:block;height:10px;margin-top:12px;border:2px solid 
 .ck{display:flex;align-items:center;gap:10px;margin:0;min-height:38px;color:var(--ink);font-size:.95rem}
 .ck input{width:22px;min-height:22px;height:22px;padding:0;flex:0 0 22px;accent-color:var(--acc)}
 #rf{margin-top:8px}
+.row select,.row .w input,.row button.x{height:46px;min-height:46px;padding-top:0;padding-bottom:0;box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -160,7 +161,7 @@ h1::after{content:"";display:block;height:10px;margin-top:12px;border:2px solid 
 
 <section>
 <h2>Remaining</h2>
-<label for="next">Agent you want to give next</label>
+<label for="next">Agent administered to a different anatomic site</label>
 <select id="next"></select>
 <div id="rem"></div>
 </section>
@@ -171,7 +172,7 @@ h1::after{content:"";display:block;height:10px;margin-top:12px;border:2px solid 
 <details><summary>View or edit limits</summary><table id="lim"></table></details>
 </section>
 
-<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is a fixed 266 mg maximum in adults and 4 mg/kg (max 266 mg) in children, so it is tracked separately. With no age entered, adult dosing is assumed. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
+<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is a fixed 266 mg maximum in adults and 4 mg/kg (max 266 mg) in children, and counts in the same additive total. With no age entered, adult dosing is assumed. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
 </main>
 
 <script>
@@ -223,19 +224,21 @@ function addRow(){
 }
 function bar(pct){var c=pct>100?'var(--bad)':pct>=80?'var(--warn)':'var(--ok)';return '<div class="bar"><i style="width:'+Math.min(pct,100)+'%;background:'+c+'"></i></div>'}
 function calc(){
-  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false,ped=isPeds(),LL=lim('lip');$('agemsg').innerHTML=ageMsg();updRf();
+  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false,needW=0,ped=isPeds(),LL=lim('lip');$('agemsg').innerHTML=ageMsg();updRf();
   Array.prototype.forEach.call(rows.children,function(r){
     var o=O[r.querySelector('.a').value],v=parseFloat(r.querySelector('.v').value);
     if(!(v>0))return;any=true;var mg=v*mgml(o);
-    if(o.g==='lip'){lipMg+=mg}else{if(w)frac+=mg/lim(o.g);if(o.g==='bup'||o.g==='bupE')bupMg+=mg}
-    lines+='<div class="line"><span>'+o.l+', '+f(v,2)+' mL</span><span>'+f(mg,1)+' mg</span></div>';
+    var L=lim(o.g),pc='';
+    if(o.g==='lip'){lipMg+=mg}else if(o.g==='bup'||o.g==='bupE'){bupMg+=mg}
+    if(L>0){frac+=mg/L;pc=' ('+f(mg/L*100,0)+'%)'}else{needW=1}
+    lines+='<div class="line"><span>'+o.l+', '+f(v,2)+' mL</span><span>'+f(mg,1)+' mg'+pc+'</span></div>';
   });
   var u=$('used'),h='';
   if(!any){h='<p class="mute" style="margin:0">Nothing given yet. Add each agent and volume, including volumes already infiltrated.</p>'}
   else{
     h=lines;
-    if(!w){h+='<p class="msg warn">Enter weight to see percent of limit.</p>'}
-    else{var p=frac*100;h+='<div style="margin-top:8px"><b>'+f(p,0)+'%</b> of weight-based limit used</div>'+bar(p);
+    if(needW){h+='<p class="msg warn">Enter weight to see percent of limit.</p>'}
+    else{var p=frac*100;h+='<div style="margin-top:8px"><b>'+f(p,0)+'%</b> of combined limit used (all agents add up)</div>'+bar(p);
       if(p>100)h+='<p class="msg bad">Over the combined limit by '+f(p-100,0)+'%.</p>'}
     if(lipMg>0){
       if(ped&&!LL){h+='<p class="msg warn">Enter weight to check liposomal bupivacaine (pediatric dose is weight-based).</p>'}
@@ -253,9 +256,9 @@ function calc(){
   u.innerHTML=h;
   var o=O[$('next').value],R=$('rem');
   if(o.g==='lip'){
-    if(ped&&!LL){R.innerHTML='<p class="msg warn">Enter patient weight to calculate (pediatric dose is weight-based).</p>'+expMsg()}
-    else{var left=Math.max(0,LL-lipMg);
-    R.innerHTML=out(LL,LL/mgml(o),left,left/mgml(o),ped?(G.lip.mk+' mg/kg pediatric, cap '+G.lip.cap+' mg'):'adult fixed dose, not weight-based',(100-lipMg/LL*100))+expMsg()}
+    if((ped&&!LL)||needW){R.innerHTML='<p class="msg warn">Enter patient weight to calculate.</p>'+expMsg()}
+    else{var fl=Math.max(0,1-frac),left=fl*LL;
+    R.innerHTML=out(LL,LL/mgml(o),left,left/mgml(o),(ped?(G.lip.mk+' mg/kg pediatric, cap '+G.lip.cap+' mg'):'adult fixed dose')+'; other agents count against it',fl*100)+expMsg()}
   }else if(!w){R.innerHTML='<p class="msg warn">Enter patient weight to calculate.</p>'}
   else{var L=lim(o.g),fl=Math.max(0,1-frac);
     R.innerHTML=out(L,L/mgml(o),fl*L,fl*L/mgml(o),G[o.g].mk+' mg/kg, cap '+G[o.g].cap+' mg',fl*100)}
