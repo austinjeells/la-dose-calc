@@ -121,6 +121,7 @@ summary{font-size:.75rem;font-weight:800;letter-spacing:.06em}
 h1::after{content:"";display:block;height:10px;margin-top:12px;border:2px solid var(--ink);background:linear-gradient(90deg,#e60012 0 25%,#fcc800 25% 50%,#00a040 50% 75%,#0050a0 75% 100%)}
 .ck{display:flex;align-items:center;gap:10px;margin:0;min-height:38px;color:var(--ink);font-size:.95rem}
 .ck input{width:22px;min-height:22px;height:22px;padding:0;flex:0 0 22px;accent-color:var(--acc)}
+.fs{margin-bottom:10px}.fs>b{font-size:.9rem}.fb{font-size:.9rem;color:var(--ink);padding-left:10px;border-left:3px solid var(--line);overflow-wrap:anywhere;margin-top:2px}.fb div{margin:2px 0}
 #rf{margin-top:8px}
 .row select,.row .w input,.row button.x{height:46px;min-height:46px;padding-top:0;padding-bottom:0;box-sizing:border-box}
 </style>
@@ -167,12 +168,17 @@ h1::after{content:"";display:block;height:10px;margin-top:12px;border:2px solid 
 </section>
 
 <section>
+<h2>How it’s calculated</h2>
+<div id="formula"></div>
+</section>
+
+<section>
 <h2>Dose limits</h2>
 <p class="mute" style="margin:0">Commonly cited defaults, applied as the lower of mg/kg and the absolute cap. Edit them to match your institution’s policy. They are conservative single-agent limits, not a predicted toxic threshold.</p>
 <details><summary>View or edit limits</summary><table id="lim"></table></details>
 </section>
 
-<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is a fixed 266 mg maximum in adults and 4 mg/kg (max 266 mg) in children, and counts in the same additive total. With no age entered, adult dosing is assumed. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
+<p class="mute">Mixed agents are treated as additive: each agent’s dose is converted to a fraction of its own limit and the fractions are summed. Liposomal bupivacaine is a fixed 266 mg maximum in adults and 4 mg/kg (max 266 mg) in children, and counts in the same additive total. Lidocaine + bupivacaine mixes assume a 1:1 volume ratio, with each half counted against its own limit. With no age entered, adult dosing is assumed. This tool supports, and does not replace, clinical judgment, the product labeling and your institutional guidelines. Verify all limits before use.</p>
 </main>
 
 <script>
@@ -194,6 +200,9 @@ opt('bup',[0.125,0.25,0.5,0.75]);opt('bupE',[0.25,0.5,0.75],'1:200k');
 opt('lido',[0.5,1,1.5,2]);opt('lidoE',[1,1.5,2],'1:200k');opt('lidoE',[1,1.5,2],'1:100k');
 opt('rop',[0.2,0.5,0.75]);opt('mep',[1,1.5,2]);opt('mepE',[1,1.5,2],'1:200k');
 opt('chl',[2,3]);opt('chlE',[2,3],'1:200k');opt('lip',[1.33]);
+function mix(lg,lp,bg,bp){var le=lg==='lidoE',be=bg==='bupE';O.push({g:'mix',l:'Lido '+lp+'%'+(le?' + Epi 1:200k':'')+' + Bupi '+bp+'%'+(be?' + Epi 1:200k':'')+' (1:1)',parts:[{g:lg,p:lp,share:.5},{g:bg,p:bp,share:.5}]})}
+[1,2].forEach(function(lp){['lido','lidoE'].forEach(function(lg){[0.25,0.5].forEach(function(bp){mix(lg,lp,'bup',bp)})});[0.25,0.5].forEach(function(bp){mix('lido',lp,'bupE',bp)})});
+function parts(o){return o.g==='mix'?o.parts:[{g:o.g,p:o.p,share:1}]}
 function $(i){return document.getElementById(i)}
 function kg(){var w=parseFloat($('wt').value);if(!(w>0))return 0;return $('unit').value==='lb'?w/2.2046:w}
 function ageY(){var s=$('age').value;if(s==='')return null;var a=parseFloat(s);if(!(a>=0))return null;return a}
@@ -213,7 +222,11 @@ function expMsg(){var a=ageY();if(a===null||a>=18)return '';
  return '<p class="msg warn">Pediatric labeling covers infiltration only. Nerve blocks are not established under 18.</p>'}
 function mgml(o){return o.p*10}
 function f(n,d){return (Math.round(n*Math.pow(10,d))/Math.pow(10,d)).toString()}
-function optsHtml(){return O.map(function(o,i){return '<option value="'+i+'">'+o.l+'</option>'}).join('')}
+function optsHtml(){var s='',m=false;O.forEach(function(o,i){if(o.g==='mix'&&!m){s+='<optgroup label="1:1 lidocaine + bupivacaine mixes">';m=true}s+='<option value="'+i+'">'+o.l+'</option>'});return s+(m?'</optgroup>':'')}
+function outMix(o,fl){var P=o.parts,fpm=0;P.forEach(function(c){fpm+=c.share*c.p*10/lim(c.g)});
+  var rv=fl/fpm,t='<div class="big"><div class="hi" style="grid-column:1/-1"><b>'+f(rv,1)+' mL</b><span>Remaining volume of mix</span></div></div>';
+  P.forEach(function(c){t+='<div class="line"><span>'+cn(c)+'</span><span>'+f(rv*c.share*c.p*10,0)+' mg</span></div>'});
+  return t+'<p class="mute" style="margin:8px 0 0">1:1 volume mix. About '+f(fl*100,0)+'% of the combined limit remains'+rfNote()+'.</p>'}
 var rows=$('rows');
 function addRow(){
   var d=document.createElement('div');d.className='row';
@@ -224,14 +237,15 @@ function addRow(){
 }
 function bar(pct){var c=pct>100?'var(--bad)':pct>=80?'var(--warn)':'var(--ok)';return '<div class="bar"><i style="width:'+Math.min(pct,100)+'%;background:'+c+'"></i></div>'}
 function calc(){
-  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false,needW=0,ped=isPeds(),LL=lim('lip');$('agemsg').innerHTML=ageMsg();updRf();
+  var w=kg(),frac=0,lipMg=0,bupMg=0,lines='',any=false,needW=0,ent=[],ped=isPeds(),LL=lim('lip');$('agemsg').innerHTML=ageMsg();updRf();
   Array.prototype.forEach.call(rows.children,function(r){
     var o=O[r.querySelector('.a').value],v=parseFloat(r.querySelector('.v').value);
-    if(!(v>0))return;any=true;var mg=v*mgml(o);
-    var L=lim(o.g),pc='';
-    if(o.g==='lip'){lipMg+=mg}else if(o.g==='bup'||o.g==='bupE'){bupMg+=mg}
-    if(L>0){frac+=mg/L;pc=' ('+f(mg/L*100,0)+'%)'}else{needW=1}
-    lines+='<div class="line"><span>'+o.l+', '+f(v,2)+' mL</span><span>'+f(mg,1)+' mg'+pc+'</span></div>';
+    if(!(v>0))return;any=true;var P=parts(o),mg=0,fr=0,ok=true,tx=[];
+    P.forEach(function(c){var m=v*c.share*c.p*10,L=lim(c.g);mg+=m;tx.push(f(m,1));
+      if(c.g==='lip')lipMg+=m;else if(c.g==='bup'||c.g==='bupE')bupMg+=m;
+      if(L>0){fr+=m/L;ent.push({t:cn(c)+': '+f(m,1)+' mg ÷ '+f(L,1)+' mg = '+fp(m/L)})}else ok=false});
+    if(ok)frac+=fr;else needW=1;
+    lines+='<div class="line"><span>'+o.l+', '+f(v,2)+' mL</span><span>'+tx.join(' + ')+' mg'+(ok?' ('+f(fr*100,0)+'%)':'')+'</span></div>';
   });
   var u=$('used'),h='';
   if(!any){h='<p class="mute" style="margin:0">Nothing given yet. Add each agent and volume, including volumes already infiltrated.</p>'}
@@ -258,16 +272,43 @@ function calc(){
   if(o.g==='lip'){
     if((ped&&!LL)||needW){R.innerHTML='<p class="msg warn">Enter patient weight to calculate.</p>'+expMsg()}
     else{var fl=Math.max(0,1-frac),left=fl*LL;
-    R.innerHTML=out(LL,LL/mgml(o),left,left/mgml(o),(ped?(G.lip.mk+' mg/kg pediatric, cap '+G.lip.cap+' mg'):'adult fixed dose')+'; other agents count against it',fl*100)+expMsg()}
+    R.innerHTML=out(left,left/mgml(o),fl*100)+expMsg()}
   }else if(!w){R.innerHTML='<p class="msg warn">Enter patient weight to calculate.</p>'}
+  else if(o.g==='mix'){R.innerHTML=outMix(o,Math.max(0,1-frac))}
   else{var L=lim(o.g),fl=Math.max(0,1-frac);
-    R.innerHTML=out(L,L/mgml(o),fl*L,fl*L/mgml(o),G[o.g].mk+' mg/kg, cap '+G[o.g].cap+' mg',fl*100)}
+    R.innerHTML=out(fl*L,fl*L/mgml(o),fl*100)}
+$('formula').innerHTML=formulaHtml(o,frac,ent,needW);
 }
-function out(M,V,rm,rv,note,pct){
-  return '<div class="big"><div><b>'+f(M,0)+' mg</b><span>Max total if used alone</span></div><div><b>'+f(V,1)+' mL</b><span>Max total volume</span></div>'+
-  '<div class="hi"><b>'+f(rm,0)+' mg</b><span>Remaining allowable</span></div><div class="hi"><b>'+f(rv,1)+' mL</b><span>Remaining volume</span></div></div>'+
-  '<p class="mute" style="margin:0">Basis: '+note+rfNote()+'. About '+f(Math.max(0,pct),0)+'% of this agent’s limit remains after what has been given.</p>';
-}
+function out(rm,rv,pct){return '<div class="big"><div class="hi"><b>'+f(rm,0)+' mg</b><span>Remaining allowable</span></div><div class="hi"><b>'+f(rv,1)+' mL</b><span>Remaining volume</span></div></div><p class="mute" style="margin:0">About '+f(Math.max(0,pct),0)+'% of the combined limit remains after what has been given'+rfNote()+'.</p>'}
+function fp(x){return f(x*100,1)+'%'}
+function cn(c){return G[c.g].n.replace(' + epi','').replace('Liposomal bupivacaine (Exparel)','Exparel')+' '+c.p+'%'+(c.g.slice(-1)==='E'?' + Epi':'')}
+function limStr(g){var x=G[g],m=mod(),w=kg(),s;
+  if(g==='lip'&&!isPeds())s='adult fixed '+x.cap+' mg';else s='min('+f(w,1)+' kg × '+x.mk+' mg/kg, '+x.cap+' mg)';
+  if(m<1)s+=' × '+f(m,2)+' (risk factors)';
+  return s+' = '+f(lim(g),1)+' mg'}
+function formulaHtml(o,frac,ent,needW){
+  var w=kg(),ped=isPeds();
+  if(needW||(o.g!=='lip'&&!w)||(o.g==='lip'&&ped&&!w))return '<p class="mute" style="margin:0">Enter weight to see the calculation.</p>';
+  var fl=Math.max(0,1-frac),P=parts(o),n=1,h='';
+  function S(t,b){h+='<div class="fs"><b>'+(n++)+'. '+t+'</b><div class="fb">'+b+'</div></div>'}
+  var lm='';P.forEach(function(c){lm+='<div>'+cn(c)+': '+limStr(c.g)+'</div>'});
+  S(P.length>1?'Limits':'Limit',lm);
+  var u='';ent.forEach(function(e){u+='<div>'+e.t+'</div>'});
+  u+=ent.length?'<div><b>Total = '+fp(frac)+'</b></div>':'<div>Nothing given yet = 0%</div>';
+  S('Fraction of limit already used',u);
+  S('Fraction remaining',frac>=1?'<div>100% − '+fp(frac)+' → 0% (limit reached)</div>':'<div>100% − '+fp(frac)+' = '+fp(fl)+'</div>');
+  if(o.g==='mix'){
+    var fpm=0,t=[];P.forEach(function(c){var L=lim(c.g);fpm+=c.share*c.p*10/L;t.push(c.share+' × '+f(c.p*10,2)+' mg/mL ÷ '+f(L,1)+' mg')});
+    S('Limit used per mL of mix',t.join(' + ')+' = '+fp(fpm)+' per mL');
+    var rv=fl/fpm;S('Remaining volume',fp(fl)+' ÷ '+fp(fpm)+' per mL = '+f(rv,1)+' mL');
+    var g='';P.forEach(function(c){g+='<div>'+cn(c)+': '+f(rv,1)+' mL × '+c.share+' × '+f(c.p*10,2)+' mg/mL = '+f(rv*c.share*c.p*10,1)+' mg</div>'});
+    S('Mg of each drug in that volume',g);
+  }else{
+    var L=lim(o.g),rm=fl*L,mm=mgml(o);
+    S('Remaining mg',fp(fl)+' × '+f(L,1)+' mg = '+f(rm,1)+' mg');
+    S('Remaining volume',f(rm,1)+' mg ÷ '+f(mm,2)+' mg/mL ('+o.p+'% solution) = '+f(rm/mm,1)+' mL');
+  }
+  return h}
 function buildLim(){
   var t='<tr><th>Agent</th><th>mg/kg</th><th>Cap (mg)</th></tr>';
   Object.keys(G).forEach(function(k){
